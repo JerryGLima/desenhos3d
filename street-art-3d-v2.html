@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Street Art 3D</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:sans-serif;color:#fff;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+#videoEl{position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none}
+#mainCanvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+.toolbar{position:fixed;bottom:0;left:0;right:0;z-index:10;background:rgba(0,0,0,0.88);padding:10px 8px 22px;display:flex;gap:6px;align-items:center;justify-content:center;backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,0.08)}
+.tbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 10px;border-radius:12px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.07);color:#ddd;font-size:10px;cursor:pointer;min-width:56px;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.tbtn.active{background:rgba(50,200,80,0.3);border-color:#3c8;color:#3c8}
+.tbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.panel{position:fixed;left:0;right:0;bottom:90px;z-index:9;background:rgba(15,15,15,0.96);padding:16px;backdrop-filter:blur(12px);display:none;border-radius:18px 18px 0 0;border-top:1px solid rgba(255,255,255,0.1);max-height:60vh;overflow-y:auto}
+.panel h3{font-size:11px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px}
+.ctrl{margin-bottom:14px}
+.ctrl label{font-size:12px;color:#bbb;display:flex;justify-content:space-between;margin-bottom:5px}
+.ctrl label b{color:#fff;font-weight:600}
+input[type=range]{width:100%;-webkit-appearance:none;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#3c8;cursor:pointer}
+.upload-btn{width:100%;padding:16px;border-radius:14px;border:1.5px dashed rgba(255,255,255,0.25);background:rgba(255,255,255,0.04);color:#aaa;font-size:13px;cursor:pointer;text-align:center;line-height:1.8;margin-bottom:10px}
+.badge{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:20;background:rgba(0,180,80,0.85);color:#fff;font-size:12px;font-weight:500;padding:6px 16px;border-radius:20px;display:none;white-space:nowrap;backdrop-filter:blur(8px)}
+/* Modal de instrução câmera */
+.modal{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.85);display:none;align-items:center;justify-content:center;padding:20px}
+.modal-box{background:#1a1a1a;border-radius:20px;padding:24px;max-width:340px;width:100%;border:1px solid rgba(255,255,255,0.1)}
+.modal-box h2{font-size:17px;margin-bottom:12px;color:#fff}
+.modal-box p{font-size:13px;color:#aaa;line-height:1.7;margin-bottom:10px}
+.modal-box .step{background:rgba(255,255,255,0.05);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;color:#ccc;display:flex;gap:10px;align-items:flex-start}
+.modal-box .step b{color:#3c8;font-size:16px;flex-shrink:0}
+.modal-btn{width:100%;padding:13px;border-radius:12px;border:none;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
+.modal-btn.primary{background:#3c8;color:#fff}
+.modal-btn.secondary{background:rgba(255,255,255,0.08);color:#aaa;margin-top:8px}
+#noImg{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%);z-index:5;text-align:center;color:#444;pointer-events:none}
+#noImg svg{width:52px;height:52px;stroke:#444;fill:none;stroke-width:1.2;margin-bottom:12px;display:block;margin:0 auto 12px}
+#noImg p{font-size:14px;margin-top:8px}
+</style>
+</head>
+<body>
+
+<video id="videoEl" autoplay playsinline muted></video>
+<canvas id="mainCanvas"></canvas>
+<div class="badge" id="badge">📷 Câmera ativa</div>
+
+<div id="noImg">
+  <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+  <p>Toque em <span style="color:#3c8">Imagem</span> para começar</p>
+</div>
+
+<!-- Painel ajustes -->
+<div class="panel" id="panelAjustes">
+  <h3>⚙️ Perspectiva anamórfica</h3>
+  <div class="ctrl"><label>Esticar vertical <b id="vStretch">3.5x</b></label><input type="range" id="sStretch" min="1" max="9" step="0.1" value="3.5" oninput="upd()"></div>
+  <div class="ctrl"><label>Abertura lateral <b id="vFan">45%</b></label><input type="range" id="sFan" min="0.05" max="1" step="0.01" value="0.45" oninput="upd()"></div>
+  <div class="ctrl"><label>Ponto de fuga X <b id="vVpx">50%</b></label><input type="range" id="sVpx" min="5" max="95" step="1" value="50" oninput="upd()"></div>
+  <div class="ctrl"><label>Horizonte <b id="vHoriz">30%</b></label><input type="range" id="sHoriz" min="5" max="65" step="1" value="30" oninput="upd()"></div>
+  <div class="ctrl"><label>Posição horizontal <b id="vPosX">50%</b></label><input type="range" id="sPosX" min="5" max="95" step="1" value="50" oninput="upd()"></div>
+  <div class="ctrl"><label>Tamanho <b id="vScale">70%</b></label><input type="range" id="sScale" min="10" max="100" step="1" value="70" oninput="upd()"></div>
+  <div class="ctrl"><label>Opacidade <b id="vOpacity">95%</b></label><input type="range" id="sOpacity" min="10" max="100" step="1" value="95" oninput="upd()"></div>
+  <div class="ctrl"><label>Grade rosa <b id="vGrid">Off</b></label><input type="range" id="sGrid" min="0" max="1" step="1" value="0" oninput="upd()"></div>
+</div>
+
+<!-- Painel imagem -->
+<div class="panel" id="panelImg">
+  <h3>🖼️ Carregar imagem</h3>
+  <div class="upload-btn" onclick="document.getElementById('fileInput').click()">
+    📁 Toque para escolher da galeria<br>
+    <span style="font-size:11px;color:#666">JPG · PNG · WebP</span>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="loadImg(event)">
+</div>
+
+<!-- Modal câmera bloqueada -->
+<div class="modal" id="modalCam">
+  <div class="modal-box">
+    <h2>📷 Como ativar a câmera</h2>
+    <p>O Android bloqueia a câmera em arquivos locais. Siga um desses métodos:</p>
+    <div class="step"><b>1</b><span><strong style="color:#fff">Via Termux</strong> (recomendado)<br>Instale o Termux, abra e rode:<br><code style="color:#3c8;font-size:12px">python3 -m http.server 8080</code><br>Depois acesse: <code style="color:#3c8;font-size:12px">http://localhost:8080</code></span></div>
+    <div class="step"><b>2</b><span><strong style="color:#fff">Via PC na mesma Wi-Fi</strong><br>Coloque o HTML numa pasta, rode um servidor e acesse pelo IP do PC no celular</span></div>
+    <div class="step"><b>3</b><span><strong style="color:#fff">Usar câmera separado</strong><br>Ajuste a perspectiva aqui, salve a imagem distorcida, e tire a foto manualmente do ângulo certo</span></div>
+    <button class="modal-btn primary" onclick="closeModal();tryForceCam()">Tentar mesmo assim</button>
+    <button class="modal-btn secondary" onclick="closeModal()">Fechar</button>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <button class="tbtn" id="btnImg" onclick="togglePanel('panelImg','btnImg')">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+    Imagem
+  </button>
+  <button class="tbtn" id="btnAj" onclick="togglePanel('panelAjustes','btnAj')">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+    Ajustes
+  </button>
+  <button class="tbtn" id="btnCam" onclick="handleCam()">
+    <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    Câmera
+  </button>
+  <button class="tbtn" id="btnGrid" onclick="toggleGridBtn()">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+    Grade
+  </button>
+  <button class="tbtn" onclick="saveImg()">
+    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    Salvar
+  </button>
+</div>
+
+<script>
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('videoEl');
+let img = null, camStream = null, camOn = false, animId = null;
+let openPanel = null, showGrid = false;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  if (!camOn) draw();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function togglePanel(id, btnId) {
+  const panel = document.getElementById(id);
+  const btn = document.getElementById(btnId);
+  if (openPanel === id) {
+    panel.style.display = 'none';
+    btn.classList.remove('active');
+    openPanel = null;
+  } else {
+    ['panelImg','panelAjustes'].forEach(p => document.getElementById(p).style.display='none');
+    ['btnImg','btnAj'].forEach(b => document.getElementById(b).classList.remove('active'));
+    panel.style.display = 'block';
+    btn.classList.add('active');
+    openPanel = id;
+  }
+}
+
+function toggleGridBtn() {
+  showGrid = !showGrid;
+  document.getElementById('btnGrid').classList.toggle('active', showGrid);
+  document.getElementById('sGrid').value = showGrid ? 1 : 0;
+  upd();
+}
+
+function loadImg(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    const i = new Image();
+    i.onload = () => {
+      img = i;
+      document.getElementById('noImg').style.display = 'none';
+      document.getElementById('panelImg').style.display = 'none';
+      document.getElementById('btnImg').classList.remove('active');
+      openPanel = null;
+      if (!camOn) draw();
+    };
+    i.src = ev.target.result;
+  };
+  r.readAsDataURL(f);
+}
+
+function getP() {
+  return {
+    stretch: parseFloat(document.getElementById('sStretch').value),
+    fan: parseFloat(document.getElementById('sFan').value),
+    vpx: parseFloat(document.getElementById('sVpx').value) / 100,
+    horiz: parseFloat(document.getElementById('sHoriz').value) / 100,
+    posX: parseFloat(document.getElementById('sPosX').value) / 100,
+    scale: parseFloat(document.getElementById('sScale').value) / 100,
+    opacity: parseFloat(document.getElementById('sOpacity').value) / 100,
+    grid: showGrid,
+  };
+}
+
+function upd() {
+  const p = getP();
+  document.getElementById('vStretch').textContent = p.stretch.toFixed(1)+'x';
+  document.getElementById('vFan').textContent = Math.round(p.fan*100)+'%';
+  document.getElementById('vVpx').textContent = Math.round(p.vpx*100)+'%';
+  document.getElementById('vHoriz').textContent = Math.round(p.horiz*100)+'%';
+  document.getElementById('vPosX').textContent = Math.round(p.posX*100)+'%';
+  document.getElementById('vScale').textContent = Math.round(p.scale*100)+'%';
+  document.getElementById('vOpacity').textContent = Math.round(p.opacity*100)+'%';
+  document.getElementById('vGrid').textContent = showGrid ? 'On' : 'Off';
+  if (!camOn) draw();
+}
+
+function drawGrid(W, H, p) {
+  const vpX = W*p.vpx, vpY = H*p.horiz;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,50,150,0.5)';
+  ctx.lineWidth = 0.8;
+  for (let i=0;i<=18;i++) {
+    const x = W*0.01 + (W*0.98/18)*i;
+    ctx.beginPath(); ctx.moveTo(x,H*0.99); ctx.lineTo(vpX,vpY); ctx.stroke();
+  }
+  for (let i=1;i<=14;i++) {
+    const t=i/14, y=vpY+(H*0.99-vpY)*Math.pow(t,1.8);
+    if(y>vpY+2){
+      const prog=(y-vpY)/(H*0.99-vpY);
+      const xl=vpX-(vpX-W*0.01)*prog, xr=vpX+(W*0.99-vpX)*prog;
+      ctx.beginPath(); ctx.moveTo(xl,y); ctx.lineTo(xr,y); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle='rgba(255,255,255,0.3)'; ctx.lineWidth=1; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(0,vpY); ctx.lineTo(W,vpY); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(vpX,vpY,6,0,Math.PI*2);
+  ctx.fillStyle='#f44'; ctx.fill();
+  ctx.restore();
+}
+
+function drawAnamorphic(W, H, p) {
+  if (!img) return;
+  const vpX=W*p.vpx, vpY=H*p.horiz;
+  const baseW=W*p.scale, centerX=W*p.posX;
+  const slices=120;
+  ctx.save(); ctx.globalAlpha=p.opacity;
+  for (let i=0;i<slices;i++) {
+    const t0=i/slices, t1=(i+1)/slices;
+    const sy0=img.height*t0, sy1=img.height*t1;
+    const ease0=Math.pow(t0,0.55), ease1=Math.pow(t1,0.55);
+    const yG0=vpY+(H*0.99-vpY)*ease0, yG1=vpY+(H*0.99-vpY)*ease1;
+    const prog0=(yG0-vpY)/(H*0.99-vpY), prog1=(yG1-vpY)/(H*0.99-vpY);
+    const hw0=baseW*0.5*(p.fan*prog0+(1-p.fan)*prog0*prog0);
+    const hw1=baseW*0.5*(p.fan*prog1+(1-p.fan)*prog1*prog1);
+    const x0L=centerX-hw0,x0R=centerX+hw0,x1L=centerX-hw1,x1R=centerX+hw1;
+    const sh=sy1-sy0; if(sh<0.5)continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0L,yG0);ctx.lineTo(x0R,yG0);ctx.lineTo(x1R,yG1);ctx.lineTo(x1L,yG1);
+    ctx.closePath(); ctx.clip();
+    ctx.drawImage(img,0,sy0,img.width,sh,x1L,yG0,Math.max(x1R-x1L,1),Math.max(yG1-yG0,0.5));
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function draw() {
+  const W=canvas.width,H=canvas.height;
+  if(!W||!H)return;
+  ctx.clearRect(0,0,W,H);
+  if(!camOn){
+    ctx.fillStyle='#0d0d0d'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#181818'; ctx.fillRect(0,H*0.5,W,H*0.5);
+  }
+  const p=getP();
+  if(p.grid||showGrid) drawGrid(W,H,p);
+  if(img) drawAnamorphic(W,H,p);
+}
+
+function handleCam() {
+  if(camOn){ stopCam(); return; }
+  // Tenta direto primeiro
+  tryForceCam();
+}
+
+async function tryForceCam() {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},
+      audio:false
+    });
+    camStream=s; video.srcObject=s; video.style.display='block';
+    camOn=true;
+    document.getElementById('badge').style.display='block';
+    document.getElementById('btnCam').classList.add('active');
+    video.onloadedmetadata=()=>{
+      function loop(){
+        const W=canvas.width,H=canvas.height;
+        ctx.clearRect(0,0,W,H);
+        ctx.drawImage(video,0,0,W,H);
+        const p=getP();
+        if(p.grid||showGrid) drawGrid(W,H,p);
+        if(img) drawAnamorphic(W,H,p);
+        animId=requestAnimationFrame(loop);
+      }
+      loop();
+    };
+  } catch(err) {
+    // Mostra modal com instruções detalhadas
+    document.getElementById('modalCam').style.display='flex';
+  }
+}
+
+function stopCam() {
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+  video.style.display='none'; video.srcObject=null;
+  camOn=false;
+  document.getElementById('badge').style.display='none';
+  document.getElementById('btnCam').classList.remove('active');
+  if(animId){cancelAnimationFrame(animId);animId=null;}
+  draw();
+}
+
+function closeModal(){document.getElementById('modalCam').style.display='none';}
+
+function saveImg() {
+  if(!img && !camOn){alert('Carregue uma imagem primeiro!');return;}
+  const link=document.createElement('a');
+  link.download='street-art-3d.png';
+  link.href=canvas.toDataURL('image/png');
+  link.click();
+}
+
+draw();
+</script>
+</body>
+</html>
